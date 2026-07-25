@@ -1148,6 +1148,167 @@ for _item in ITEMS:
 
 
 # =============================================================================
+# ВСТАВКА В ОСТАЛЬНЫЕ ДОКУМЕНТЫ
+# =============================================================================
+# Мало иметь отдельный справочник — обрамление «зачем / что будет без / кто и когда»
+# должно стоять прямо у каждого примера. Здесь указано, под каким заголовком
+# какого документа вставить блок про какой элемент.
+#
+# Блок вставляется между маркерами и обновляется при каждом запуске,
+# поэтому документы не могут разойтись со справочником.
+MARK_START = "<!-- WHY:START"
+MARK_END = "<!-- WHY:END -->"
+
+DOC_ANCHORS = [
+    # --- 02. Структура проекта ---
+    ("02-struktura-proekta.md", "### routes — карта адресов", "routes — карта адресов"),
+    ("02-struktura-proekta.md", "### controllers — приёмная", "controllers — приёмная"),
+    ("02-struktura-proekta.md", "### core — бизнес-логика (самый важный слой для аналитика)", "core — бизнес-логика"),
+    ("02-struktura-proekta.md", "### repositories — доступ к данным", "repositories — доступ к данным"),
+    ("02-struktura-proekta.md", "### models — структуры данных", "models — схемы API (контракт)"),
+    ("02-struktura-proekta.md", "### validators — правила проверки", "validators — проверки данных"),
+    ("02-struktura-proekta.md", "### jobs — фоновые задачи", "jobs — фоновые задачи"),
+    ("02-struktura-proekta.md", "### config — настройки", "config — настройки"),
+    ("02-struktura-proekta.md", "### utils — вспомогательные функции", "utils — вспомогательные функции"),
+    ("02-struktura-proekta.md", "## Общая библиотека libs/common", "Общая библиотека (общий компонент)"),
+
+    # --- 05. Межсервисное взаимодействие ---
+    ("05-mezhservisnoe-vzaimodejstvie.md", "## Синхронное взаимодействие: «спросил и жду ответа»", "Синхронный вызов"),
+    ("05-mezhservisnoe-vzaimodejstvie.md", "### 1. Таймаут", "HTTP-клиент: таймауты и повторы"),
+    ("05-mezhservisnoe-vzaimodejstvie.md", "### 2. Повторы (ретраи)", "Идемпотентность"),
+    ("05-mezhservisnoe-vzaimodejstvie.md", "### 3. Проброс контекста", "request_id — сквозной идентификатор"),
+    ("05-mezhservisnoe-vzaimodejstvie.md", "### Стратегия 2. Деградировать — работать хуже, но работать", "Деградация функциональности"),
+    ("05-mezhservisnoe-vzaimodejstvie.md", "## Ошибка соседа ≠ авария соседа", "Проброс ошибок соседа"),
+    ("05-mezhservisnoe-vzaimodejstvie.md", "## Асинхронное взаимодействие: «положил в очередь и забыл»", "Асинхронное событие"),
+    ("05-mezhservisnoe-vzaimodejstvie.md", "### Решение: шаблон Transactional Outbox", "Outbox — очередь исходящих событий"),
+    ("05-mezhservisnoe-vzaimodejstvie.md", "## Распределённая транзакция и компенсация", "Компенсирующее действие (Saga)"),
+
+    # --- 06. База данных ---
+    ("06-baza-dannyh.md", "## Схемы: кто чем владеет", "Схемы: кто владеет данными"),
+    ("06-baza-dannyh.md", "## Таблицы", "NOT NULL, CHECK, UNIQUE — ограничения"),
+    ("06-baza-dannyh.md", "### Индексы", "Индексы"),
+    ("06-baza-dannyh.md", "## Функции", "Функции базы данных"),
+    ("06-baza-dannyh.md", "## Процедуры", "Процедуры базы данных"),
+    ("06-baza-dannyh.md", "### Зачем логику вынесли в процедуру", "Блокировка строки (FOR UPDATE)"),
+    ("06-baza-dannyh.md", "## Триггеры", "Триггеры"),
+    ("06-baza-dannyh.md", "## Представления (VIEW)", "Представления (VIEW)"),
+    ("06-baza-dannyh.md", "## Статусная модель, которая хранится данными", "Статусная модель как данные"),
+    ("06-baza-dannyh.md", "## Миграции: как схема попадает в базу", "Миграции"),
+
+    # --- 07. API ---
+    ("07-api-i-swagger.md", "## Swagger: живая документация", "Swagger — живая документация API"),
+    ("07-api-i-swagger.md", "## Формат ошибок", "Единый формат ошибок"),
+    ("07-api-i-swagger.md", "## Публичное и служебное API", "Служебное API (/internal)"),
+
+    # --- 08. DevTools ---
+    ("08-devtools.md", "## Вкладка Network — главная для аналитика", "DevTools в браузере"),
+
+    # --- 09. Git ---
+    ("09-git-github-gitlab.md", "### `.gitlab-ci.yml` и `.github/workflows/ci.yml` — что проверяется автоматически",
+     "CI — автоматические проверки"),
+    ("09-git-github-gitlab.md", "### `CODEOWNERS` — карта ответственности", "CODEOWNERS — карта ответственности"),
+    ("09-git-github-gitlab.md", "### Шаблоны MR и PR", "Шаблон Merge Request"),
+]
+
+
+# У части элементов правила читаются как условия («нужно, если…»),
+# у остальных — как памятка. Подпись выбираем соответствующую.
+NEEDS_IF = {
+    "Процедуры базы данных", "Функции базы данных", "Триггеры", "Представления (VIEW)",
+    "Статусная модель как данные", "Блокировка строки (FOR UPDATE)",
+    "Журналы изменений (история)", "Outbox — очередь исходящих событий",
+    "jobs — фоновые задачи", "validators — проверки данных", "models — доменная модель",
+    "Общая библиотека (общий компонент)", "Синхронный вызов", "Асинхронное событие",
+    "Идемпотентность", "Компенсирующее действие (Saga)", "Деградация функциональности",
+    "Индексы", "NOT NULL, CHECK, UNIQUE — ограничения", "Вычисляемые колонки",
+    "utils — вспомогательные функции", "routes — карта адресов",
+}
+
+
+def build_block(item: dict) -> list[str]:
+    """Компактное обрамление, которое вставляется прямо под заголовок примера."""
+    label = ("Простое правило — нужно, если" if item["name"] in NEEDS_IF
+             else "Что важно помнить")
+    lines = [
+        f"{MARK_START} — сгенерировано scripts/why_catalog.py, не редактируйте вручную -->",
+        f"> **Зачем это нужно.** {item['problem']}",
+        ">",
+        f"> **Что будет без этого.** {item['without']}",
+        ">",
+        f"> **Кто вызывает.** {item['who']} **Когда:** {item['when'][0].lower() + item['when'][1:]}",
+        ">",
+        f"> **{label}:**",
+        ">",
+    ]
+    lines += [f"> - {rule}" for rule in item["rule"]]
+
+    if "demo" in item:
+        lines += [
+            ">",
+            f"> ▶ **Живой опыт.** {item['demo']['intro']} "
+            f"Запустить: витрина → «Учебник» → «Зачем это нужно» → «{item['name']}».",
+        ]
+
+    lines += [
+        ">",
+        f"> *Подробнее: [справочник «Зачем это нужно»](12-zachem-eto-nuzhno.md)*",
+        MARK_END,
+    ]
+    return lines
+
+
+def inject_into_docs() -> tuple[int, list[str]]:
+    by_name = {item["name"]: item for item in ITEMS}
+    updated = 0
+    problems: list[str] = []
+
+    # Группируем по файлам, чтобы читать и писать каждый файл один раз
+    files: dict[str, list[tuple[str, str]]] = {}
+    for file_name, heading, item_name in DOC_ANCHORS:
+        files.setdefault(file_name, []).append((heading, item_name))
+
+    for file_name, anchors in files.items():
+        path = ROOT / "docs" / file_name
+        if not path.exists():
+            problems.append(f"нет файла {file_name}")
+            continue
+
+        lines = path.read_text(encoding="utf-8").split("\n")
+
+        for heading, item_name in anchors:
+            item = by_name.get(item_name)
+            if item is None:
+                problems.append(f"{file_name}: нет элемента «{item_name}» в справочнике")
+                continue
+            if heading not in lines:
+                problems.append(f"{file_name}: не найден заголовок «{heading}»")
+                continue
+
+            index = lines.index(heading)
+
+            # Убираем пустые строки сразу после заголовка — вставим свои
+            while index + 1 < len(lines) and lines[index + 1].strip() == "":
+                del lines[index + 1]
+
+            # Если блок уже стоит — удаляем его целиком, чтобы вставить свежий
+            if index + 1 < len(lines) and lines[index + 1].startswith(MARK_START):
+                end = index + 1
+                while end < len(lines) and not lines[end].startswith(MARK_END):
+                    end += 1
+                del lines[index + 1:end + 1]
+                while index + 1 < len(lines) and lines[index + 1].strip() == "":
+                    del lines[index + 1]
+
+            block = build_block(item)
+            lines[index + 1:index + 1] = [""] + block + [""]
+            updated += 1
+
+        path.write_text("\n".join(lines), encoding="utf-8")
+
+    return updated, problems
+
+
+# =============================================================================
 # ГЕНЕРАЦИЯ
 # =============================================================================
 
@@ -1290,7 +1451,13 @@ def main() -> int:
         print(f"  {group['title']:<45} {count}")
     print(f"\n  {doc}")
     print(f"  {js}")
-    return 0
+
+    updated, problems = inject_into_docs()
+    print(f"\nБлоков «зачем это нужно» вставлено в документы: {updated} из {len(DOC_ANCHORS)}")
+    for problem in problems:
+        print(f"  ! {problem}")
+
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":
