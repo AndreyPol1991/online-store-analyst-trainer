@@ -20,6 +20,11 @@ CREATE TABLE IF NOT EXISTS product_svc.products (
     description text           NOT NULL DEFAULT '',
     category_id bigint         NOT NULL REFERENCES product_svc.categories (id),
     price       numeric(12, 2) NOT NULL,
+    -- В базе хранится ПУТЬ к картинке, а не сама картинка.
+    -- Файлы лежат отдельно (у нас — в frontend/img, в проде — в CDN или S3).
+    -- Хранить изображения прямо в базе — плохая практика: она раздувается,
+    -- резервные копии становятся огромными, отдача файлов замедляется.
+    image_url   text,
     is_active   boolean        NOT NULL DEFAULT true,
     created_at  timestamptz    NOT NULL DEFAULT now(),
     updated_at  timestamptz    NOT NULL DEFAULT now(),
@@ -35,6 +40,7 @@ CREATE INDEX IF NOT EXISTS ix_products_active   ON product_svc.products (is_acti
 COMMENT ON TABLE  product_svc.products       IS 'Карточки товаров';
 COMMENT ON COLUMN product_svc.products.sku   IS 'Артикул — уникальный код товара (то, что на слайде с Wildberries называется «Артикул»)';
 COMMENT ON COLUMN product_svc.products.price IS 'Текущая цена, рубли. Тип numeric — деньги НИКОГДА не хранят во float';
+COMMENT ON COLUMN product_svc.products.image_url IS 'Относительный путь к изображению товара. Сам файл в базе не хранится';
 
 
 -- -----------------------------------------------------------------------------

@@ -418,8 +418,13 @@ function explainStep(step) {
   return found ? found.text : '';
 }
 
+/** Обёртка: разбор в стандартный блок тренажёра. */
 async function runWalkthrough(failMode) {
-  const box = el('walkthrough');
+  return runWalkthroughInto(el('walkthrough'), failMode);
+}
+
+/** Разбор в произвольный контейнер — используется ещё и в «Учебнике». */
+async function runWalkthroughInto(box, failMode) {
   box.innerHTML = '<p class="muted">Выполняем сценарий…</p>';
 
   const body = failMode

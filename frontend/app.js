@@ -159,8 +159,12 @@ el('theme-toggle').addEventListener('click', () => {
   applyTheme(current === 'dark' ? 'light' : 'dark');
 });
 
-applyTheme(localStorage.getItem('store-theme')
-  || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+// Системную тему спрашиваем осторожно: matchMedia есть не везде
+// (например, в тестовых окружениях), а падать из-за оформления нельзя.
+const prefersDark = typeof matchMedia === 'function'
+  && matchMedia('(prefers-color-scheme: dark)').matches;
+
+applyTheme(localStorage.getItem('store-theme') || (prefersDark ? 'dark' : 'light'));
 
 /* --------------------------------------------------------------------------
  * Вкладки
@@ -236,11 +240,19 @@ function productCard(product) {
            В корзину
          </button>`;
 
+  // Картинка приходит из базы полем image_url — там хранится только ПУТЬ.
+  // Если файла нет, onerror прячет изображение и остаётся эмодзи-заглушка.
+  const cover = product.image_url
+    ? `<img src="${esc(product.image_url)}" alt="${esc(product.product_name)}"
+            loading="lazy" onerror="this.remove()">`
+    : '';
+
   return `
     <article class="product ${product.in_stock ? '' : 'is-out'}">
       <div class="product-cover">
+        <span class="fallback-icon">${icon}</span>
+        ${cover}
         <span class="chip">${esc(product.category_name)}</span>
-        ${icon}
       </div>
       <div class="product-body">
         <div class="product-name">${esc(product.product_name)}</div>

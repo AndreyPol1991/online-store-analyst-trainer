@@ -34,6 +34,7 @@ SELECT
     c.code                                      AS category_code,
     c.name                                      AS category_name,
     p.price,
+    p.image_url,
     p.is_active,
     inventory_svc.fn_available_qty(p.id)        AS available_qty,
     (inventory_svc.fn_available_qty(p.id) > 0)  AS in_stock

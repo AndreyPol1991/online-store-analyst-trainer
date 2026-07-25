@@ -19,6 +19,11 @@ class ProductResponse(BaseModel):
     category_code: str
     category_name: str
     price: float = Field(..., description="Цена в рублях")
+    image_url: str | None = Field(
+        None,
+        description="Относительный путь к изображению товара. В базе хранится только путь, сам файл лежит отдельно",
+        examples=["img/EL-1001.jpg"],
+    )
     available_qty: int = Field(..., description="Сколько штук можно купить прямо сейчас")
     in_stock: bool = Field(..., description="Есть ли товар в наличии")
 

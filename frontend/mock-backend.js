@@ -87,6 +87,10 @@ const MockBackend = (function () {
     trace: [],
 
     seq: { user: 1, order: 0, item: 0, code: 0, notification: 0, outbox: 0, trace: 0, reservation: 0, product: 8 },
+
+    // «Выключенные» сервисы — для учебного опыта «что будет, если сосед упал».
+    // В настоящем стенде для этого останавливают процесс сервиса.
+    down: new Set(),
   };
 
   const RESERVATION_TTL_MINUTES = 15;
@@ -107,6 +111,22 @@ const MockBackend = (function () {
 
   /** Правдоподобная длительность шага, чтобы трассировка выглядела живой. */
   const ms = (min, max) => Math.round(min + Math.random() * (max - min));
+
+  /**
+   * Проверка «сосед жив?».
+   *
+   * Если сервис «выключен», получается ровно то же, что в жизни: сетевая ошибка.
+   * Она НЕ бизнес-ошибка, поэтому превращается в 502 UPSTREAM_SERVICE_ERROR,
+   * а не в 404 или 422. Именно это различие разбирается в уроке про интеграции.
+   */
+  function requireAlive(service) {
+    if (state.down.has(service)) {
+      fail(502, 'UPSTREAM_SERVICE_ERROR', `Сервис «${service}» недоступен`, {
+        upstream_service: service,
+        reason: 'ConnectError: соединение не установлено (сервис выключен)',
+      });
+    }
+  }
 
   /** Записать шаг в трассировку — аналог таблицы trace.calls. */
   function trace(requestId, direction, source, target, method, path, status, duration, note) {
@@ -143,6 +163,9 @@ const MockBackend = (function () {
       description: product.description,
       category_code: category.code, category_name: category.name,
       price: product.price,
+      // В настоящей базе это колонка product_svc.products.image_url:
+      // хранится ПУТЬ к файлу, а не сам файл.
+      image_url: `img/${product.sku}.jpg`,
       available_qty: availableQty(product.id),
       in_stock: availableQty(product.id) > 0,
     };
@@ -561,6 +584,7 @@ const MockBackend = (function () {
       if ((m = path.match(/^\/api\/orders\/(\d+)\/pay$/)) && method === 'POST') {
         const order = findOrder(m[1]);
         if (!order) fail(404, 'NOT_FOUND', 'Заказ не найден', { order_id: Number(m[1]) });
+        requireAlive('inventory-service');
         if (order.status !== 'RESERVED') {
           fail(422, 'BUSINESS_RULE_VIOLATED', 'Оплатить можно только заказ в статусе RESERVED',
                { order_id: order.id, current_status: order.status });
@@ -628,6 +652,7 @@ const MockBackend = (function () {
       fail(400, 'VALIDATION_ERROR', 'Состав заказа не прошёл проверку', { fields: problems });
 
     // Шаг 2. Кто заказывает — вызов user-service
+    requireAlive('user-service');
     const user = findUser(body.user_id);
     traceCall(requestId, 'order-service', 'user-service', 'GET', `/api/users/${body.user_id}`, user ? 200 : 404);
     if (!user) {
@@ -643,6 +668,7 @@ const MockBackend = (function () {
     }
 
     // Шаг 3. Цены — по вызову на каждую позицию (та самая «проблема N+1»)
+    requireAlive('product-service');
     const enriched = [];
     let total = 0;
     for (const item of items) {
@@ -675,6 +701,7 @@ const MockBackend = (function () {
 
     // Шаг 5. Резерв на складе
     try {
+      requireAlive('inventory-service');
       reserveStock(order.id, enriched.map((i) => ({ product_id: i.product_id, qty: i.qty })),
                    RESERVATION_TTL_MINUTES);
       traceCall(requestId, 'order-service', 'inventory-service', 'POST', '/internal/inventory/reserve', 200);
@@ -708,6 +735,21 @@ const MockBackend = (function () {
       setTimeout(() => {
         let status = 200;
         let data;
+
+        // Сервис «выключен» — он не отвечает вообще, даже на /health.
+        // Именно поэтому индикатор в шапке витрины станет красным.
+        if (state.down.has(serviceName)) {
+          resolve({
+            status: 503,
+            data: { error: { code: 'SERVICE_UNAVAILABLE',
+                             message: `Сервис «${serviceName}» выключен`,
+                             details: { hint: 'Включите его в уроке «Межсервисное взаимодействие»' },
+                             request_id: requestId } },
+            requestId,
+          });
+          return;
+        }
+
         try {
           data = ROUTES[service](method, rawPath, body || {}, query, requestId);
           if (method === 'POST' && rawPath === '/api/orders') status = 201;
@@ -744,5 +786,12 @@ const MockBackend = (function () {
     });
   }
 
-  return { request, state };
+  /** Учебное управление: «выключить» и «включить» сервис. */
+  function setServiceDown(service, isDown) {
+    if (isDown) state.down.add(service); else state.down.delete(service);
+  }
+
+  const isServiceDown = (service) => state.down.has(service);
+
+  return { request, state, setServiceDown, isServiceDown };
 })();

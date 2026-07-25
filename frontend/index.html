@@ -56,6 +56,7 @@
   <button class="tab" data-tab="stock">Склад</button>
   <button class="tab" data-tab="trace">Трассировка</button>
   <button class="tab" data-tab="map">Карта системы</button>
+  <button class="tab tab-accent" data-tab="lessons">📚 Учебник</button>
   <button class="tab tab-accent" data-tab="trainer">🎓 Тренажёр</button>
 </nav>
 
@@ -211,6 +212,19 @@
     <div class="grid" id="service-cards"></div>
   </section>
 
+  <!-- ===================== УЧЕБНИК ===================== -->
+  <!--
+    Все темы из папки docs/, но в интерактивном виде: дерево проекта с кодом,
+    работающий поиск по файлам, разбор пути запроса, симулятор отказа сервиса,
+    обозреватель схемы базы данных, воспроизведение ошибок API.
+  -->
+  <section class="panel" id="tab-lessons">
+    <div class="lessons-layout">
+      <aside class="lesson-nav" id="lesson-nav"></aside>
+      <div class="lesson-body" id="lesson-body"></div>
+    </div>
+  </section>
+
   <!-- ===================== ТРЕНАЖЁР ===================== -->
   <section class="panel" id="tab-trainer">
 
@@ -288,8 +302,13 @@
 <!-- Всплывающие уведомления -->
 <div class="toasts" id="toasts"></div>
 
+<!-- Сгенерированные данные: структура базы и учебный контент из настоящих файлов -->
+<script src="db-schema.js"></script>
+<script src="learning-content.js"></script>
+
 <script src="mock-backend.js"></script>
 <script src="app.js"></script>
 <script src="trainer.js"></script>
+<script src="lessons.js"></script>
 </body>
 </html>
