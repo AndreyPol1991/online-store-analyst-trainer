@@ -890,6 +890,69 @@ pre.code code { background: none; padding: 0; color: inherit; font-size: inherit
 }
 .trigger-name { font-weight: 650; font-size: var(--t-sm); }
 
+/* Справочник «Зачем это нужно» */
+.why-card {
+  background: var(--bg-elevated); border: 1px solid var(--line);
+  border-radius: var(--radius); margin-bottom: var(--s-2); overflow: hidden;
+}
+.why-card.open { border-color: var(--accent); box-shadow: var(--shadow-sm); }
+.why-head {
+  display: flex; align-items: center; gap: var(--s-3);
+  padding: var(--s-3) var(--s-4); cursor: pointer;
+}
+.why-head:hover { background: var(--bg-subtle); }
+.why-icon { font-size: var(--t-lg); flex: none; width: 28px; text-align: center; }
+.why-head > div { flex: 1; min-width: 0; }
+.why-name { font-weight: 600; font-size: var(--t-sm); }
+.why-what { font-size: var(--t-xs); color: var(--ink-muted); margin-top: 2px; }
+.demo-chip { background: var(--violet-soft); color: var(--violet); border-color: transparent; font-weight: 600; }
+.why-body { padding: 0 var(--s-4) var(--s-4); }
+.why-block { margin-bottom: var(--s-3); }
+.why-block p { font-size: var(--t-sm); line-height: 1.6; color: var(--ink-soft); }
+.why-label {
+  font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .05em;
+  font-weight: 650; color: var(--ink-muted); margin-bottom: var(--s-1);
+}
+.why-danger {
+  background: var(--err-soft); border-left: 3px solid var(--err);
+  padding: var(--s-3) var(--s-4); border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.why-danger .why-label { color: var(--err); }
+.why-rule {
+  background: var(--ok-soft); border-left: 3px solid var(--ok);
+  padding: var(--s-3) var(--s-4); border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.why-rule .why-label { color: var(--ok); }
+.why-rule ul { margin: 0; padding-left: var(--s-5); font-size: var(--t-sm); line-height: 1.7; color: var(--ink-soft); }
+
+/* Живые опыты */
+.demo-block {
+  margin-top: var(--s-4); padding: var(--s-4);
+  border: 1px solid color-mix(in srgb, var(--violet) 28%, var(--line));
+  border-radius: var(--radius); background: var(--violet-soft);
+}
+.demo-title { font-weight: 650; font-size: var(--t-sm); color: var(--violet); margin-bottom: var(--s-1); }
+.demo-out { margin-top: var(--s-3); }
+.demo-running { font-size: var(--t-sm); color: var(--ink-muted); padding: var(--s-2) 0; }
+.demo-note {
+  font-size: var(--t-sm); line-height: 1.6; color: var(--ink-soft);
+  background: var(--bg-elevated); border-radius: var(--radius-sm);
+  padding: var(--s-2) var(--s-3); margin: var(--s-2) 0;
+}
+.demo-step { background: var(--bg-elevated); border: 1px solid var(--line);
+             border-radius: var(--radius-sm); padding: var(--s-3); margin: var(--s-2) 0; }
+.demo-step-head { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap;
+                  font-size: var(--t-sm); margin-bottom: var(--s-2); }
+.demo-step-head .sandbox-status { margin: 0; padding: 2px 8px; font-size: var(--t-xs); }
+.demo-step pre.code { max-height: 220px; overflow: auto; }
+.demo-expect {
+  font-size: var(--t-sm); line-height: 1.6;
+  background: var(--bg-elevated); border-left: 3px solid var(--accent);
+  padding: var(--s-2) var(--s-3); margin: 0 0 var(--s-2);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0; color: var(--ink);
+}
+.demo-done { font-size: var(--t-xs); color: var(--ink-muted); text-align: center; padding: var(--s-2); }
+
 /* Git */
 .git-flow { display: flex; flex-direction: column; gap: 2px; }
 .git-stage {

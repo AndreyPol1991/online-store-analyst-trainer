@@ -515,6 +515,49 @@ const MockBackend = (function () {
                  reserved_qty: row.reserved, available_qty: availableQty(id) };
       }
 
+      // --- Учебные ручки: намеренно неправильная реализация ---
+      // Те же самые, что и в настоящем inventory-service (routes/learning_routes.py).
+      if (method === 'POST' && path === '/learning/reset-stock') {
+        const id = body.product_id || 6;
+        state.reservations = state.reservations.filter((r) => r.product_id !== id);
+        state.stock[id] = { on_hand: body.on_hand_qty ?? 1, reserved: 0 };
+        return { product_id: id, on_hand_qty: state.stock[id].on_hand, reserved_qty: 0,
+                 message: 'Остаток возвращён в исходное состояние' };
+      }
+
+      if (method === 'POST' && path === '/learning/naive-reserve') {
+        const id = body.product_id || 6;
+        const row = state.stock[id];
+        if (!row) fail(404, 'NOT_FOUND', 'Товар отсутствует на складе', { product_id: id });
+
+        // ШАГ 1. Остаток прочитан БЕЗ блокировки в момент ОТПРАВКИ запроса
+        // (см. request() ниже: значение снимается заранее, как это и происходит
+        // в жизни — оба покупателя успевают прочитать до того, как кто-то записал).
+        const seen = body.__seen_available;
+
+        // ШАГ 2. Проверяем по УЖЕ УСТАРЕВШЕМУ числу.
+        if (seen < body.qty) {
+          return { result: 'REFUSED', saw_available: seen,
+                   message: `Отказ: видели ${seen}, запрошено ${body.qty}` };
+        }
+
+        // ШАГ 3. Записываем.
+        row.reserved += body.qty;
+
+        // Ограничение таблицы «резерв не больше остатка» — последний рубеж.
+        // В настоящей базе это CHECK, здесь воспроизводим его поведение.
+        if (row.reserved > row.on_hand) {
+          row.reserved -= body.qty;
+          fail(500, 'INTERNAL_ERROR',
+               'new row for relation "stock" violates check constraint "ck_stock_reserved_le_on_hand"',
+               { hint: 'Техническая ошибка базы. Пользователь увидит «Внутренняя ошибка сервиса»' });
+        }
+
+        return { result: 'RESERVED', saw_available: seen,
+                 on_hand_qty: row.on_hand, reserved_qty: row.reserved,
+                 message: `Зарезервировано ${body.qty} шт. (видели доступно ${seen})` };
+      }
+
       if (method === 'POST' && path === '/internal/inventory/reserve') {
         reserveStock(body.order_id, body.items, body.ttl_minutes || RESERVATION_TTL_MINUTES);
         return { order_id: body.order_id, status: 'RESERVED',
@@ -729,6 +772,13 @@ const MockBackend = (function () {
     const requestId = randomId();
     const serviceName = { user: 'user-service', product: 'product-service',
                           inventory: 'inventory-service', order: 'order-service' }[service];
+
+    // Учебная гонка: «наивная» ручка читает остаток В МОМЕНТ ОТПРАВКИ запроса.
+    // Поэтому два одновременных вызова видят одно и то же число — ровно как
+    // два покупателя, нажавших «Купить» в одну секунду.
+    if (rawPath === '/learning/naive-reserve' && body) {
+      body.__seen_available = availableQty(body.product_id || 6);
+    }
 
     return new Promise((resolve) => {
       // Небольшая задержка, чтобы интерфейс вёл себя как с настоящей сетью

@@ -14,6 +14,7 @@
 const DOCS_BASE = '../docs/';
 
 const LESSONS = [
+  { id: 'why',        icon: '❓', title: 'Зачем это нужно',              doc: '12-zachem-eto-nuzhno.md' },
   { id: 'start',      icon: '🚀', title: 'С чего начать',                doc: '01-s-chego-nachat.md' },
   { id: 'structure',  icon: '🧩', title: 'Структура проекта',            doc: '02-struktura-proekta.md' },
   { id: 'search',     icon: '🔎', title: 'Как искать файлы',             doc: '03-kak-iskat-fajly.md' },
@@ -25,7 +26,7 @@ const LESSONS = [
   { id: 'git',        icon: '🌿', title: 'Git, GitHub и GitLab',         doc: '09-git-github-gitlab.md' },
 ];
 
-let currentLesson = 'start';
+let currentLesson = 'why';
 
 /* ==========================================================================
  * ОБЩИЕ КИРПИЧИКИ
@@ -53,6 +54,250 @@ const lessonHeader = (lesson, subtitle) => `
     </div>
     <a class="btn small" href="${DOCS_BASE}${lesson.doc}" target="_blank" rel="noopener">Полный текст ↗</a>
   </div>`;
+
+/* ==========================================================================
+ * УРОК: ЗАЧЕМ ЭТО НУЖНО — справочник по всем элементам системы
+ *
+ * Каждый элемент разобран по одной схеме: какую проблему решает, что будет
+ * без него, кто вызывает и когда, простое правило «нужно, если…».
+ * У части элементов есть ЖИВОЙ ОПЫТ: две кнопки — «как ломается»
+ * и «как решено», обе выполняют настоящие запросы к системе.
+ * ========================================================================== */
+let whyGroup = 'all';
+let whyQuery = '';
+let whyOpen = null;
+
+function whyMatches(item) {
+  if (whyGroup !== 'all' && item.group !== whyGroup) return false;
+  if (!whyQuery) return true;
+  const needle = whyQuery.toLowerCase();
+  return [item.name, item.what, item.problem, item.without, item.who, item.ask]
+    .concat(item.rule, item.where)
+    .join(' ').toLowerCase().includes(needle);
+}
+
+function renderWhyLesson(lesson) {
+  const items = WHY_CATALOG.items.filter(whyMatches);
+  const withDemo = WHY_CATALOG.items.filter((i) => i.demo).length;
+
+  return `
+    ${lessonHeader(lesson,
+      'Справочник по всем элементам системы — от контроллера до CI. У каждого: какую проблему решает, ' +
+      'что сломается без него, кто вызывает и когда. У 14 элементов есть живой опыт, который можно запустить.')}
+
+    <div class="stat-row">
+      <div class="stat"><div class="stat-value">${WHY_CATALOG.items.length}</div><div class="stat-label">элементов разобрано</div></div>
+      <div class="stat"><div class="stat-value">${withDemo}</div><div class="stat-label">с живым опытом</div></div>
+      <div class="stat"><div class="stat-value">${WHY_CATALOG.groups.length}</div><div class="stat-label">раздела</div></div>
+    </div>
+
+    <div class="card">
+      <div class="sandbox-row">
+        <input type="text" id="why-search" placeholder="поиск: процедура, таймаут, индекс, джоба…" value="${esc(whyQuery)}">
+      </div>
+      <div class="db-tabs" style="margin-top:12px">
+        <button class="db-tab ${whyGroup === 'all' ? 'active' : ''}" data-whygroup="all">Все</button>
+        ${WHY_CATALOG.groups.map((g) => `
+          <button class="db-tab ${whyGroup === g.id ? 'active' : ''}" data-whygroup="${g.id}">
+            ${g.icon} ${esc(g.title)}
+          </button>`).join('')}
+      </div>
+    </div>
+
+    ${whyGroup !== 'all' ? `<p class="hint">${esc(WHY_CATALOG.groups.find((g) => g.id === whyGroup).intro)}</p>` : ''}
+
+    ${items.length ? items.map((item) => renderWhyCard(item)).join('')
+      : emptyState('🔍', 'Ничего не нашлось', 'Попробуйте другое слово или снимите фильтр по разделу.')}`;
+}
+
+function renderWhyCard(item) {
+  const index = WHY_CATALOG.items.indexOf(item);
+  const open = whyOpen === index;
+  const group = WHY_CATALOG.groups.find((g) => g.id === item.group);
+
+  return `
+    <div class="why-card ${open ? 'open' : ''}">
+      <div class="why-head" data-why="${index}">
+        <span class="why-icon">${item.icon}</span>
+        <div>
+          <div class="why-name">${esc(item.name)}</div>
+          <div class="why-what">${esc(item.what)}</div>
+        </div>
+        <span class="chip">${group.icon} ${esc(group.title)}</span>
+        ${item.demo ? '<span class="chip demo-chip">▶ есть опыт</span>' : ''}
+        <span class="flow-toggle">${open ? '−' : '+'}</span>
+      </div>
+
+      ${open ? `
+        <div class="why-body">
+          <div class="why-block">
+            <div class="why-label">Какую проблему решает</div>
+            <p>${esc(item.problem)}</p>
+          </div>
+
+          <div class="why-block why-danger">
+            <div class="why-label">Что будет без этого</div>
+            <p>${esc(item.without)}</p>
+          </div>
+
+          <div class="two-cols">
+            <div class="why-block">
+              <div class="why-label">Кто вызывает</div>
+              <p>${esc(item.who)}</p>
+            </div>
+            <div class="why-block">
+              <div class="why-label">Когда срабатывает</div>
+              <p>${esc(item.when)}</p>
+            </div>
+          </div>
+
+          <div class="why-block why-rule">
+            <div class="why-label">Простое правило — нужно, если</div>
+            <ul>${item.rule.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+          </div>
+
+          <div class="why-block">
+            <div class="why-label">Где посмотреть</div>
+            ${item.where.map((w) => `<div class="code-file">${esc(w)}</div>`).join('')}
+          </div>
+
+          <div class="qa-box">
+            <b>Что с этим делать аналитику.</b><br>${esc(item.ask)}
+          </div>
+
+          ${item.demo ? renderDemoBlock(item, index) : ''}
+        </div>` : ''}
+    </div>`;
+}
+
+function renderDemoBlock(item, index) {
+  const demo = item.demo;
+  return `
+    <div class="demo-block">
+      <div class="demo-title">▶ Живой опыт</div>
+      <p class="hint">${esc(demo.intro)}</p>
+      <div class="controls">
+        ${demo.problem ? `<button class="btn danger" data-demo="${index}" data-part="problem">❌ ${esc(demo.problem.title)}</button>` : ''}
+        ${demo.solution ? `<button class="btn primary" data-demo="${index}" data-part="solution">✅ ${esc(demo.solution.title)}</button>` : ''}
+      </div>
+      <div id="demo-out-${index}" class="demo-out"></div>
+    </div>`;
+}
+
+/* --------------------------------------------------------------------------
+ * ДВИЖОК ОПЫТОВ: выполняет шаги по-настоящему и показывает ответы
+ * ------------------------------------------------------------------------ */
+const demoMemory = { last_order: null, last_request: null };
+
+function fillPlaceholders(text) {
+  return String(text)
+    .replace('{last_order}', demoMemory.last_order ?? 0)
+    .replace('{last_request}', demoMemory.last_request ?? '-');
+}
+
+function remember(data) {
+  if (data && typeof data === 'object') {
+    if (data.id && data.status && data.total_amount !== undefined) demoMemory.last_order = data.id;
+    if (Array.isArray(data) && data.length && data[0].id) demoMemory.last_order = data[0].id;
+  }
+  if (lastRequestId) demoMemory.last_request = lastRequestId;
+}
+
+async function callStep(service, method, path, body) {
+  const options = { method };
+  if (body) options.body = JSON.stringify(body);
+  try {
+    const data = await api(service, fillPlaceholders(path), options);
+    remember(data);
+    return { ok: true, status: method === 'POST' ? 201 : 200, data };
+  } catch (error) {
+    if (lastRequestId) demoMemory.last_request = lastRequestId;
+    return { ok: false, status: error.status, error };
+  }
+}
+
+function stepResultHtml(label, method, path, result) {
+  const badge = result.ok
+    ? `<span class="sandbox-status ok">HTTP ${result.status}</span>`
+    : `<span class="sandbox-status err">HTTP ${result.status} · ${esc(result.error.code)}</span>`;
+  const payload = result.ok
+    ? JSON.stringify(result.data, null, 2)
+    : JSON.stringify({ error: { code: result.error.code, message: result.error.message,
+                                details: result.error.details } }, null, 2);
+  return `
+    <div class="demo-step">
+      <div class="demo-step-head">
+        <b>${esc(label)}</b>
+        <code>${esc(method)} ${esc(fillPlaceholders(path))}</code>
+        ${badge}
+      </div>
+      <pre class="code small"><code>${esc(payload.slice(0, 900))}</code></pre>
+    </div>`;
+}
+
+async function runDemo(index, partName) {
+  const item = WHY_CATALOG.items[index];
+  const part = item.demo[partName];
+  const box = el('demo-out-' + index);
+  box.innerHTML = `<div class="demo-running">Выполняем: ${esc(part.title)}…</div>`;
+
+  const chunks = [];
+  const flush = () => { box.innerHTML = chunks.join(''); };
+
+  for (const step of part.steps) {
+    if (step.note) {
+      chunks.push(`<div class="demo-note">${esc(step.note)}</div>`);
+      flush();
+    }
+
+    if (step.wait) {
+      chunks.push(`<div class="demo-step"><div class="demo-step-head"><b>${esc(step.label || 'Пауза')}</b></div></div>`);
+      flush();
+      await new Promise((r) => setTimeout(r, step.wait));
+
+    } else if (step.kill || step.revive) {
+      const service = step.kill || step.revive;
+      if (BACKEND_MODE === 'demo') {
+        MockBackend.setServiceDown(service, Boolean(step.kill));
+        checkHealth();
+        chunks.push(`<div class="demo-step"><div class="demo-step-head">
+          <b>${esc(step.label)}</b>
+          <span class="sandbox-status ${step.kill ? 'err' : 'ok'}">${step.kill ? 'выключен' : 'включён'}</span>
+        </div></div>`);
+      } else {
+        chunks.push(`<div class="hint-box">Этот шаг («${esc(step.label)}») работает только в демо-режиме.
+          На живом стенде выполните в терминале:
+          <code>docker compose ${step.kill ? 'stop' : 'start'} ${esc(service)}</code></div>`);
+      }
+      flush();
+
+    } else if (step.parallel) {
+      chunks.push(`<div class="demo-step-head" style="margin-top:10px"><b>${esc(step.label)}</b>
+        <span class="chip">одновременно</span></div>`);
+      flush();
+      const results = await Promise.all(step.parallel.map(([s, m, p, b]) => callStep(s, m, p, b)));
+      results.forEach((result, i) => {
+        const [s, m, p] = step.parallel[i];
+        chunks.push(stepResultHtml(`Покупатель ${i + 1}`, m, p, result));
+      });
+      flush();
+
+    } else if (step.api) {
+      const [service, method, path, body] = step.api;
+      const result = await callStep(service, method, path, body);
+      chunks.push(stepResultHtml(step.label || path, method, path, result));
+      flush();
+    }
+
+    if (step.expect) {
+      chunks.push(`<div class="demo-expect">${esc(step.expect)}</div>`);
+      flush();
+    }
+  }
+
+  chunks.push('<div class="demo-done">Опыт завершён</div>');
+  flush();
+}
 
 /* ==========================================================================
  * УРОК 1. С ЧЕГО НАЧАТЬ
@@ -948,6 +1193,7 @@ git show &lt;хеш коммита&gt;                      # что именн�
  * СБОРКА И СОБЫТИЯ
  * ========================================================================== */
 const RENDERERS = {
+  why: renderWhyLesson,
   start: renderStartLesson,
   structure: renderStructureLesson,
   search: renderSearchLesson,
@@ -1012,6 +1258,25 @@ el('tab-lessons').addEventListener('click', async (event) => {
 
   const node = target.closest('[data-node]');
   if (node) { selectedNode = node.dataset.node; renderLesson(); return; }
+
+  const whyGroupBtn = target.closest('[data-whygroup]');
+  if (whyGroupBtn) { whyGroup = whyGroupBtn.dataset.whygroup; whyOpen = null; renderLesson(); return; }
+
+  const whyHead = target.closest('[data-why]');
+  if (whyHead) {
+    const index = Number(whyHead.dataset.why);
+    whyOpen = whyOpen === index ? null : index;
+    renderLesson();
+    return;
+  }
+
+  const demoBtn = target.closest('[data-demo]');
+  if (demoBtn) {
+    demoBtn.classList.add('is-loading');
+    await runDemo(Number(demoBtn.dataset.demo), demoBtn.dataset.part);
+    demoBtn.classList.remove('is-loading');
+    return;
+  }
 
   const flow = target.closest('.flow-head');
   if (flow) {
@@ -1098,9 +1363,25 @@ el('lesson-nav').addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && document.activeElement && document.activeElement.id === 'search-input') {
-    runSearch(el('search-input').value);
-  }
+  const active = document.activeElement;
+  if (event.key !== 'Enter' || !active) return;
+  if (active.id === 'search-input') runSearch(el('search-input').value);
+});
+
+// Поиск по справочнику — по мере ввода, без нажатия кнопки
+el('tab-lessons').addEventListener('input', (event) => {
+  if (event.target.id !== 'why-search') return;
+  whyQuery = event.target.value;
+  whyOpen = null;
+  const items = WHY_CATALOG.items.filter(whyMatches);
+  // Перерисовываем только список, чтобы не терять фокус в поле поиска
+  const cards = items.length
+    ? items.map((item) => renderWhyCard(item)).join('')
+    : emptyState('🔍', 'Ничего не нашлось', 'Попробуйте другое слово или снимите фильтр по разделу.');
+  const first = el('why-search').closest('.card');
+  let node = first.nextElementSibling;
+  while (node) { const next = node.nextElementSibling; node.remove(); node = next; }
+  first.insertAdjacentHTML('afterend', cards);
 });
 
 renderLessonNav();

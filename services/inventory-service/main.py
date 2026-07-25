@@ -15,6 +15,7 @@ from libs.common.scheduler import Job                           # noqa: E402
 
 from config.settings import config                              # noqa: E402
 from routes.inventory_routes import router as inventory_router  # noqa: E402
+from routes.learning_routes import router as learning_router    # noqa: E402
 from jobs import reservation_expiry_job                         # noqa: E402
 
 app = create_app(
@@ -26,9 +27,12 @@ app = create_app(
         "**С кем общается:** принимает служебные вызовы от `order-service` "
         "(`/internal/inventory/*`).\n\n"
         "**Фоновая задача:** `reservation_expiry_job` каждые 30 секунд снимает "
-        "резервы с истёкшим сроком."
+        "резервы с истёкшим сроком.\n\n"
+        "⚠️ **Учебные ручки `/learning/*`** намеренно реализованы неправильно — "
+        "они нужны, чтобы на занятии показать, что ломается без блокировок "
+        "и транзакций. В настоящем проекте такого кода быть не должно."
     ),
-    routers=[inventory_router],
+    routers=[inventory_router, learning_router],
     jobs=[
         Job(
             name="reservation_expiry_job",
