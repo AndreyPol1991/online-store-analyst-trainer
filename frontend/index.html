@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<!--
+  ВИТРИНА МАГАЗИНА — «морда» проекта.
+
+  Это обычная HTML-страница без сборщиков и фреймворков: её можно открыть
+  и прочитать целиком. Вся логика — в файле app.js.
+
+  Специально для занятия здесь есть вкладки, которых не бывает в настоящем
+  магазине: «Склад», «Трассировка» и «Карта системы». Они показывают
+  внутренности системы, которые обычно скрыты от пользователя.
+-->
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Онлайн-магазин — учебный стенд</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">🛒</span>
+    <div>
+      <div class="brand-title">Онлайн-магазин</div>
+      <div class="brand-sub">учебный стенд системного аналитика</div>
+    </div>
+  </div>
+
+  <div class="health" id="health-panel">
+    <!-- Сюда app.js выводит состояние всех четырёх сервисов -->
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="catalog">Каталог</button>
+  <button class="tab" data-tab="cart">Корзина</button>
+  <button class="tab" data-tab="orders">Заказы</button>
+  <button class="tab" data-tab="stock">Склад</button>
+  <button class="tab" data-tab="trace">Трассировка</button>
+  <button class="tab" data-tab="map">Карта системы</button>
+  <button class="tab tab-accent" data-tab="trainer">🎓 Тренажёр</button>
+</nav>
+
+<main>
+
+  <!-- ===================== КАТАЛОГ ===================== -->
+  <section class="panel active" id="tab-catalog">
+    <div class="panel-head">
+      <h2>Каталог товаров</h2>
+      <div class="controls">
+        <select id="category-filter"><option value="">Все категории</option></select>
+        <label class="checkbox"><input type="checkbox" id="only-available"> Только в наличии</label>
+        <button class="btn" id="reload-catalog">Обновить</button>
+      </div>
+    </div>
+    <p class="hint">
+      Данные приходят от <b>product-service</b> запросом <code>GET /api/products</code>.
+      Откройте DevTools → Network и обновите список, чтобы увидеть этот запрос.
+    </p>
+    <div class="grid" id="catalog"></div>
+  </section>
+
+  <!-- ===================== КОРЗИНА ===================== -->
+  <section class="panel" id="tab-cart">
+    <h2>Оформление заказа</h2>
+    <div class="two-cols">
+      <div>
+        <div class="card">
+          <h3>Состав заказа</h3>
+          <div id="cart-items"><p class="muted">Корзина пуста — добавьте товары в каталоге.</p></div>
+          <div class="total" id="cart-total"></div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <h3>Данные покупателя</h3>
+          <label>Покупатель
+            <select id="user-select"></select>
+          </label>
+          <label>Адрес доставки
+            <input type="text" id="delivery-address" value="Москва, ул. Ленина, д. 1, кв. 5">
+          </label>
+          <label>Комментарий
+            <input type="text" id="order-comment" placeholder="необязательно">
+          </label>
+          <button class="btn primary" id="create-order">Оформить заказ</button>
+          <p class="hint">
+            Нажатие отправит <code>POST /api/orders</code> в <b>order-service</b>,
+            который сходит ещё в три сервиса. Результат смотрите во вкладке «Трассировка».
+          </p>
+        </div>
+
+        <div class="card" id="new-user-card">
+          <h3>Зарегистрировать нового покупателя</h3>
+          <label>Email <input type="text" id="reg-email" placeholder="ivan@example.com"></label>
+          <label>Телефон <input type="text" id="reg-phone" placeholder="+79161234567"></label>
+          <label>ФИО <input type="text" id="reg-name" placeholder="Иванов Иван"></label>
+          <label>Пароль <input type="text" id="reg-password" value="demo12345"></label>
+          <button class="btn" id="register-user">Зарегистрировать</button>
+          <div id="register-result"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== ЗАКАЗЫ ===================== -->
+  <section class="panel" id="tab-orders">
+    <div class="panel-head">
+      <h2>Заказы</h2>
+      <div class="controls">
+        <button class="btn" id="reload-orders">Обновить</button>
+        <button class="btn" id="show-status-model">Статусная модель</button>
+        <button class="btn" id="show-outbox">Очередь событий (outbox)</button>
+      </div>
+    </div>
+    <div id="orders-extra"></div>
+    <div id="orders"></div>
+  </section>
+
+  <!-- ===================== СКЛАД ===================== -->
+  <section class="panel" id="tab-stock">
+    <div class="panel-head">
+      <h2>Склад</h2>
+      <button class="btn" id="reload-stock">Обновить</button>
+    </div>
+    <p class="hint">
+      Данные от <b>inventory-service</b>, представление <code>inventory_svc.v_stock_overview</code>.
+      Колонка «Доступно» считается функцией БД <code>fn_available_qty</code> =
+      остаток − резерв.
+    </p>
+    <div id="stock"></div>
+  </section>
+
+  <!-- ===================== ТРАССИРОВКА ===================== -->
+  <section class="panel" id="tab-trace">
+    <div class="panel-head">
+      <h2>Трассировка запросов</h2>
+      <button class="btn" id="reload-trace">Обновить</button>
+    </div>
+    <p class="hint">
+      Каждый запрос получает сквозной идентификатор <code>X-Request-Id</code>.
+      Здесь видно, через какие сервисы он прошёл. Нажмите на строку, чтобы
+      развернуть все шаги.
+    </p>
+    <div id="trace"></div>
+  </section>
+
+  <!-- ===================== КАРТА СИСТЕМЫ ===================== -->
+  <section class="panel" id="tab-map">
+    <h2>Карта системы</h2>
+    <p class="hint">С чего начинать знакомство с проектом: состав сервисов, их данные и связи.</p>
+
+    <pre class="diagram">
+                          ┌──────────────────────────┐
+                          │   Браузер (frontend)     │  :8080
+                          └────────────┬─────────────┘
+                                       │ HTTP
+        ┌──────────────────┬───────────┼───────────────┬──────────────────┐
+        ▼                  ▼           ▼               ▼                  │
+┌───────────────┐  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐│
+│ user-service  │  │product-service│  │inventory-svc  │  │ order-service ││
+│    :8001      │  │    :8002      │  │    :8003      │  │    :8004      ││
+│               │  │               │  │               │  │  ОРКЕСТРАТОР  ││
+│ user_svc.*    │  │ product_svc.* │  │inventory_svc.*│  │  order_svc.*  ││
+└───────▲───────┘  └───────▲───────┘  └───────▲───────┘  └───┬───┬───┬───┘│
+        │                  │                  │              │   │   │    │
+        │ уведомления      │ цены             │ резерв       │   │   │    │
+        └──────────────────┴──────────────────┴──────────────┘   │   │    │
+                                                                  └───┴────┘
+                          ┌──────────────────────────┐
+                          │      PostgreSQL :5432    │
+                          │  схемы: user_svc,        │
+                          │  product_svc,            │
+                          │  inventory_svc,          │
+                          │  order_svc, trace        │
+                          └──────────────────────────┘
+    </pre>
+
+    <div class="grid" id="service-cards"></div>
+  </section>
+
+  <!-- ===================== ТРЕНАЖЁР ===================== -->
+  <section class="panel" id="tab-trainer">
+
+    <div class="panel-head">
+      <h2>Тренажёр системного аналитика</h2>
+      <div class="controls">
+        <button class="btn" id="trainer-reset">Сбросить прогресс</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="progress-line">
+        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+        <div class="progress-text" id="progress-text"></div>
+      </div>
+      <p class="hint" style="margin-bottom:0">
+        Задания проверяются автоматически. Часть из них — на знание структуры проекта,
+        часть требует реально сходить в Swagger, в код или в DevTools.
+        Прогресс сохраняется в браузере.
+      </p>
+    </div>
+
+    <!-- Пошаговый разбор -->
+    <div class="card">
+      <h3>Пошаговый разбор: что происходит при создании заказа</h3>
+      <p class="hint">
+        Нажмите — и система выполнит настоящий заказ, показывая каждый шаг
+        с пояснением: кто кого зовёт, что проверяет и что пишет в базу.
+      </p>
+      <div class="controls">
+        <button class="btn primary" id="run-walkthrough">Запустить разбор</button>
+        <button class="btn" id="run-walkthrough-fail">Разбор с ошибкой: товара не хватает</button>
+      </div>
+      <div id="walkthrough"></div>
+    </div>
+
+    <!-- Задания -->
+    <div id="trainer-tasks"></div>
+
+    <!-- Песочница -->
+    <div class="card">
+      <h3>Песочница: соберите запрос сами</h3>
+      <p class="hint">
+        Мини-Postman прямо на странице. Выберите сервис, метод и адрес —
+        и посмотрите настоящий ответ вместе с трассировкой межсервисных вызовов.
+      </p>
+      <div class="sandbox-row">
+        <select id="sandbox-service">
+          <option value="user">user-service :8001</option>
+          <option value="product">product-service :8002</option>
+          <option value="inventory">inventory-service :8003</option>
+          <option value="order" selected>order-service :8004</option>
+        </select>
+        <select id="sandbox-method">
+          <option>GET</option><option>POST</option><option>PATCH</option>
+        </select>
+        <input type="text" id="sandbox-path" value="/api/orders?limit=3" placeholder="/api/...">
+        <button class="btn primary" id="sandbox-send">Отправить</button>
+      </div>
+      <label style="margin-top:10px">Тело запроса (JSON, только для POST и PATCH)
+        <textarea id="sandbox-body" rows="4" placeholder='{"user_id": 1}'></textarea>
+      </label>
+      <div class="controls" style="margin-bottom:10px">
+        <span class="muted" style="font-size:12.5px">Готовые примеры:</span>
+        <button class="btn small" data-example="catalog">Каталог</button>
+        <button class="btn small" data-example="stock">Остаток товара</button>
+        <button class="btn small" data-example="order">Создать заказ</button>
+        <button class="btn small" data-example="badorder">Заказ с ошибкой</button>
+        <button class="btn small" data-example="register">Регистрация</button>
+      </div>
+      <div id="sandbox-result"></div>
+    </div>
+
+  </section>
+
+</main>
+
+<script src="app.js"></script>
+<script src="trainer.js"></script>
+</body>
+</html>

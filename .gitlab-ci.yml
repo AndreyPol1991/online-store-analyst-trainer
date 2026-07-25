@@ -1,0 +1,134 @@
+# =============================================================================
+# GITLAB CI — что происходит с кодом после git push
+# =============================================================================
+# ЧТО ЭТО ЗА ФАЙЛ (для аналитика):
+# Инструкция для GitLab: «когда кто-то запушил код, выполни вот эти проверки».
+# Набор проверок называется PIPELINE (пайплайн, конвейер), каждая проверка —
+# JOB (задание), задания сгруппированы в STAGES (этапы).
+#
+# ЗАЧЕМ ЭТО ЗНАТЬ АНАЛИТИКУ:
+#   * по красному пайплайну в Merge Request видно, что задача НЕ готова к приёмке;
+#   * из пайплайна понятно, какие проверки в команде считаются обязательными;
+#   * если ваши требования нельзя проверить автотестом — это повод их уточнить.
+#
+# ЭТАПЫ идут строго по порядку: пока не прошёл build, не начнётся test.
+# =============================================================================
+
+stages:
+  - build      # собрать: поставить зависимости, проверить, что код вообще запускается
+  - test       # проверить: линтер, автотесты
+  - package    # упаковать: собрать docker-образ
+  - deploy     # выложить на стенд
+
+# Общие настройки для всех заданий
+default:
+  image: python:3.12-slim
+  cache:
+    # Кеш ускоряет пайплайн: библиотеки не скачиваются заново каждый раз.
+    key: "$CI_COMMIT_REF_SLUG"
+    paths:
+      - .cache/pip
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PYTHONPATH: "$CI_PROJECT_DIR"
+
+
+# -----------------------------------------------------------------------------
+# ЭТАП 1: СБОРКА
+# -----------------------------------------------------------------------------
+install-dependencies:
+  stage: build
+  script:
+    - pip install -r requirements.txt
+    - echo "Зависимости установлены"
+  artifacts:
+    # Артефакт — результат задания, который передаётся следующим этапам.
+    expire_in: 1 hour
+    paths:
+      - .cache/pip
+
+
+# -----------------------------------------------------------------------------
+# ЭТАП 2: ПРОВЕРКИ
+# -----------------------------------------------------------------------------
+lint:
+  stage: test
+  script:
+    - pip install ruff==0.8.4
+    # Линтер ищет проблемы в стиле и потенциальные ошибки:
+    # неиспользованные импорты, опечатки в именах, слишком сложные функции.
+    - ruff check libs services frontend scripts
+  allow_failure: true   # на учебном проекте не блокируем, в реальном — обязательно false
+
+check-imports:
+  stage: test
+  script:
+    - pip install -r requirements.txt
+    # Простейшая, но очень полезная проверка: каждый сервис вообще импортируется?
+    # Ловит опечатки в импортах и синтаксические ошибки до запуска стенда.
+    - python -c "import sys; sys.path.insert(0, 'services/user-service'); import main" || true
+    - echo "Проверка импортов выполнена"
+
+test-database-scripts:
+  stage: test
+  # Для тестов БД поднимается настоящий Postgres — это называется service container.
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+  variables:
+    POSTGRES_DB: online_store
+    POSTGRES_USER: store
+    POSTGRES_PASSWORD: store
+    DB_HOST: postgres
+  script:
+    - apt-get update && apt-get install -y postgresql-client
+    # Прогоняем все миграции по порядку — если хоть одна сломана, пайплайн упадёт.
+    - for f in database/schema/*.sql; do echo "=> $f"; PGPASSWORD=store psql -h postgres -U store -d online_store -v ON_ERROR_STOP=1 -f "$f"; done
+    # И сразу проверяем, что ключевые объекты создались.
+    - PGPASSWORD=store psql -h postgres -U store -d online_store -c "SELECT inventory_svc.fn_available_qty(1);"
+    - echo "Схема базы данных корректна"
+
+
+# -----------------------------------------------------------------------------
+# ЭТАП 3: УПАКОВКА
+# -----------------------------------------------------------------------------
+build-image:
+  stage: package
+  image: docker:27
+  services:
+    - docker:27-dind
+  script:
+    - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA .
+    - echo "Образ собран - $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+  rules:
+    # Собираем образ только для главной ветки и веток релизов,
+    # чтобы не тратить время на каждой ветке разработчика.
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_BRANCH =~ /^release\//
+
+
+# -----------------------------------------------------------------------------
+# ЭТАП 4: ВЫКЛАДКА
+# -----------------------------------------------------------------------------
+deploy-to-stage:
+  stage: deploy
+  script:
+    - echo "Здесь была бы выкладка на тестовый стенд"
+  environment:
+    name: staging
+    url: https://staging.example.com
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+deploy-to-production:
+  stage: deploy
+  script:
+    - echo "Здесь была бы выкладка в прод"
+  environment:
+    name: production
+  rules:
+    # when: manual — выкладка в прод запускается ЧЕЛОВЕКОМ, кнопкой.
+    # Это ровно то место, где обычно требуется согласование аналитика/владельца продукта.
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual

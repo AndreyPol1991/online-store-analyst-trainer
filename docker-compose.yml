@@ -1,0 +1,145 @@
+# =============================================================================
+# DOCKER COMPOSE — описание всего стенда одним файлом
+# =============================================================================
+# ЧТО ЭТО ЗА ФАЙЛ (для аналитика):
+# Здесь перечислено, из чего состоит система: какие сервисы поднимаются,
+# на каких портах, кто от кого зависит и какие настройки получает.
+#
+# Это САМЫЙ ПОЛЕЗНЫЙ ФАЙЛ ДЛЯ ЗНАКОМСТВА С НЕЗНАКОМЫМ ПРОЕКТОМ.
+# Открыв его, вы за минуту понимаете состав системы, даже не читая код.
+#
+# Команды:
+#   docker compose up -d postgres   # поднять только базу данных
+#   docker compose up -d            # поднять весь стенд
+#   docker compose ps               # что сейчас работает
+#   docker compose logs -f order-service
+#   docker compose down             # остановить
+#   docker compose down -v          # остановить и УДАЛИТЬ данные базы
+# =============================================================================
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # База данных
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: store-postgres
+    environment:
+      POSTGRES_DB: online_store
+      POSTGRES_USER: store
+      POSTGRES_PASSWORD: store
+    ports:
+      - "5432:5432"
+    volumes:
+      # Все .sql-файлы из этой папки выполняются ПО АЛФАВИТУ при первом запуске.
+      # Поэтому они и пронумерованы: 00_, 01_, 02_...
+      - ./database/schema:/docker-entrypoint-initdb.d:ro
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # Пока эта проверка не пройдёт, зависимые сервисы не стартуют.
+      test: ["CMD-SHELL", "pg_isready -U store -d online_store"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # ---------------------------------------------------------------------------
+  # Сервисы приложения
+  # ---------------------------------------------------------------------------
+  # Все четыре описаны одинаково и отличаются тремя строками:
+  # именем, портом и папкой сервиса. Это прямое следствие того,
+  # что каркас вынесен в общую библиотеку libs/common.
+
+  user-service:
+    build: .
+    container_name: store-user-service
+    command: uvicorn main:app --host 0.0.0.0 --port 8001 --app-dir services/user-service
+    environment:
+      DB_HOST: postgres
+      PORT: 8001
+      USER_SERVICE_URL: http://user-service:8001
+      PRODUCT_SERVICE_URL: http://product-service:8002
+      INVENTORY_SERVICE_URL: http://inventory-service:8003
+      ORDER_SERVICE_URL: http://order-service:8004
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  product-service:
+    build: .
+    container_name: store-product-service
+    command: uvicorn main:app --host 0.0.0.0 --port 8002 --app-dir services/product-service
+    environment:
+      DB_HOST: postgres
+      PORT: 8002
+      USER_SERVICE_URL: http://user-service:8001
+      PRODUCT_SERVICE_URL: http://product-service:8002
+      INVENTORY_SERVICE_URL: http://inventory-service:8003
+      ORDER_SERVICE_URL: http://order-service:8004
+    ports:
+      - "8002:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  inventory-service:
+    build: .
+    container_name: store-inventory-service
+    command: uvicorn main:app --host 0.0.0.0 --port 8003 --app-dir services/inventory-service
+    environment:
+      DB_HOST: postgres
+      PORT: 8003
+      USER_SERVICE_URL: http://user-service:8001
+      PRODUCT_SERVICE_URL: http://product-service:8002
+      INVENTORY_SERVICE_URL: http://inventory-service:8003
+      ORDER_SERVICE_URL: http://order-service:8004
+    ports:
+      - "8003:8003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  order-service:
+    build: .
+    container_name: store-order-service
+    command: uvicorn main:app --host 0.0.0.0 --port 8004 --app-dir services/order-service
+    environment:
+      DB_HOST: postgres
+      PORT: 8004
+      USER_SERVICE_URL: http://user-service:8001
+      PRODUCT_SERVICE_URL: http://product-service:8002
+      INVENTORY_SERVICE_URL: http://inventory-service:8003
+      ORDER_SERVICE_URL: http://order-service:8004
+      # Срок резерва. Поставьте 1, чтобы на занятии быстро показать
+      # работу джобы отмены неоплаченных заказов.
+      RESERVATION_TTL_MINUTES: 15
+    ports:
+      - "8004:8004"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      user-service:
+        condition: service_started
+      product-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+
+  # ---------------------------------------------------------------------------
+  # Фронтенд («морда»)
+  # ---------------------------------------------------------------------------
+  frontend:
+    build: .
+    container_name: store-frontend
+    command: python frontend/server.py
+    environment:
+      FRONTEND_PORT: 8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      - order-service
+
+volumes:
+  postgres_data:

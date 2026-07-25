@@ -1,0 +1,114 @@
+# =============================================================================
+# GITHUB ACTIONS — то же самое, что .gitlab-ci.yml, но для GitHub
+# =============================================================================
+# Полезно посмотреть оба файла рядом: логика одна и та же (собрать → проверить →
+# упаковать), отличается только синтаксис. В GitLab это «stages и jobs»,
+# в GitHub — «workflows и jobs со steps».
+#
+# Где это видно в интерфейсе:
+#   GitHub — вкладка Actions в репозитории и галочки/крестики в Pull Request;
+#   GitLab — раздел CI/CD → Pipelines и статус в Merge Request.
+# =============================================================================
+
+name: CI
+
+# Когда запускать
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+
+  lint:
+    name: Проверка стиля кода
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.8.4
+      - run: ruff check libs services frontend scripts
+        continue-on-error: true
+
+  database:
+    name: Проверка схемы базы данных
+    runs-on: ubuntu-latest
+    # Postgres поднимается рядом с задачей — как отдельный контейнер
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: online_store
+          POSTGRES_USER: store
+          POSTGRES_PASSWORD: store
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U store"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Применить все миграции по порядку
+        env:
+          PGPASSWORD: store
+        run: |
+          for f in database/schema/*.sql; do
+            echo "=> $f"
+            psql -h localhost -U store -d online_store -v ON_ERROR_STOP=1 -f "$f"
+          done
+      - name: Проверить, что функции и процедуры на месте
+        env:
+          PGPASSWORD: store
+        run: |
+          psql -h localhost -U store -d online_store -c "SELECT inventory_svc.fn_available_qty(1);"
+          psql -h localhost -U store -d online_store -c "SELECT count(*) FROM product_svc.v_catalog;"
+
+  smoke-test:
+    name: Дымовой тест — сервисы поднимаются и отвечают
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: online_store
+          POSTGRES_USER: store
+          POSTGRES_PASSWORD: store
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U store"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Наполнить базу
+        env:
+          PGPASSWORD: store
+        run: |
+          for f in database/schema/*.sql; do
+            psql -h localhost -U store -d online_store -v ON_ERROR_STOP=1 -f "$f"
+          done
+      - name: Поднять сервисы и проверить /health
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          python -m uvicorn main:app --port 8001 --app-dir services/user-service &
+          python -m uvicorn main:app --port 8002 --app-dir services/product-service &
+          python -m uvicorn main:app --port 8003 --app-dir services/inventory-service &
+          python -m uvicorn main:app --port 8004 --app-dir services/order-service &
+          sleep 8
+          for port in 8001 8002 8003 8004; do
+            echo "проверяем :$port"
+            curl -sf "http://localhost:$port/health" || exit 1
+          done
+          echo "Все сервисы отвечают"
