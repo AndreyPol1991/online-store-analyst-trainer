@@ -547,15 +547,9 @@ el('sandbox-send').addEventListener('click', async () => {
 async function showSandboxTrace(requestId) {
   const box = el('sandbox-trace');
   const data = await api('order', `/debug/trace/${requestId}`);
+  // renderTraceSteps живёт в app.js — не дублируем разметку в двух местах
   box.innerHTML = data.steps.length
-    ? `<div class="trace-steps" style="display:block">${data.steps.map((s) => `
-        <div class="step">
-          <span class="dir">${s.direction === 'in' ? '►' : '  └►'}</span>
-          <span class="svc">${s.source_service} → <b>${s.target_service}</b></span>
-          <span style="min-width:320px">${s.http_method} ${s.path}</span>
-          <span class="${s.status_code && s.status_code < 400 ? 'code-ok' : 'code-err'}">${s.status_code ?? '—'}</span>
-          <span class="muted">${s.duration_ms} мс</span>
-        </div>`).join('')}</div>`
+    ? `<div class="trace-steps">${renderTraceSteps(data.steps)}</div>`
     : '<p class="muted">Шагов не найдено.</p>';
 }
 
