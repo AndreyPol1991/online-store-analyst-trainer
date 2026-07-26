@@ -63,6 +63,30 @@ class ProductRepository:
             (product_id,),
         )
 
+    def get_short_info_many(self, product_ids: list[int]) -> list[dict[str, Any]]:
+        """
+        То же самое, но сразу для списка товаров — ОДНИМ запросом.
+
+        `= ANY(%s)` — способ передать список значений одним параметром.
+        Так делают вместо склейки строки вида `IN (1, 2, 3)`: параметр остаётся
+        параметром, и SQL-инъекция невозможна.
+
+        Один запрос вместо N — та же экономия, что и один HTTP-вызов вместо N,
+        только на уровне базы.
+        """
+        if not product_ids:
+            return []
+
+        return db.fetch_all(
+            """
+            SELECT id AS product_id, name AS product_name, price, is_active
+            FROM product_svc.products
+            WHERE id = ANY(%s)
+            ORDER BY id
+            """,
+            (product_ids,),
+        )
+
     def create(self, sku: str, name: str, description: str, category_id: int, price: float) -> int:
         row = db.fetch_one(
             """

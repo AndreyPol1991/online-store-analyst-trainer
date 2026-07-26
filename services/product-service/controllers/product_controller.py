@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from libs.common.errors import ValidationError
+
 from config.settings import config
 from core.catalog_service import CatalogService
 from repositories.product_repository import ProductRepository
@@ -40,3 +42,19 @@ class ProductController:
 
     def get_price_for_order(self, product_id: int) -> dict[str, Any]:
         return _service.get_price_for_order(product_id)
+
+    def get_prices_for_order(self, ids: str) -> dict[str, Any]:
+        """
+        Параметр приходит строкой «1,3,5» — разбираем её здесь, в контроллере.
+
+        Это как раз работа контроллера: превратить то, что пришло по HTTP,
+        в понятные бизнес-логике данные. Сама логика про запятые ничего не знает.
+        """
+        try:
+            product_ids = [int(part) for part in ids.split(",") if part.strip()]
+        except ValueError:
+            raise ValidationError(
+                "Параметр ids должен быть списком чисел через запятую",
+                {"field": "ids", "value": ids},
+            )
+        return {"items": _service.get_prices_for_order_bulk(product_ids)}
