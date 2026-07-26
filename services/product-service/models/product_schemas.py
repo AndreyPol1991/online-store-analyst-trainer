@@ -43,6 +43,18 @@ class ProductPriceResponse(BaseModel):
     is_active: bool
 
 
+class ProductPricesResponse(BaseModel):
+    """
+    Ответ ручки `GET /internal/products/prices` — цены сразу для списка товаров.
+
+    Появилась, чтобы order-service делал ОДИН запрос вместо запроса на каждую
+    позицию заказа (проблема N+1). Одиночная ручка сохранена: её удаление
+    было бы ломающим изменением контракта.
+    """
+
+    items: list[ProductPriceResponse] = Field(..., description="Цены в порядке возрастания id товара")
+
+
 class CreateProductRequest(BaseModel):
     sku: str = Field(..., min_length=3, max_length=32, examples=["EL-1010"])
     name: str = Field(..., min_length=3, max_length=200)

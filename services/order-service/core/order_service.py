@@ -75,14 +75,22 @@ class OrderService:
         user = self.user_client.get(f"/api/users/{user_id}")
         self.validator.validate_user_can_order(user)
 
-        # --- Шаг 3. Сколько это стоит? (вызовы product-service) --------------
-        log.info("Шаг 2/5: узнаём цены %s позиций", len(items))
+        # --- Шаг 3. Сколько это стоит? (ОДИН вызов product-service) ----------
+        # Раньше здесь был цикл: по вызову на каждую позицию заказа.
+        # Заказ из десяти позиций порождал десять запросов по сети —
+        # это называется «проблема N+1». Теперь цены берутся списком,
+        # и число вызовов не зависит от размера корзины.
+        log.info("Шаг 2/5: узнаём цены %s позиций одним запросом", len(items))
+        product_ids = ",".join(str(item["product_id"]) for item in items)
+        prices_response = self.product_client.get("/internal/products/prices",
+                                                  params={"ids": product_ids})
+        prices = {row["product_id"]: row for row in prices_response["items"]}
+
         enriched_items = []
         total = 0.0
         for item in items:
-            price_info = self.product_client.get(f"/internal/products/{item['product_id']}/price")
-            line_total = price_info["price"] * item["qty"]
-            total += line_total
+            price_info = prices[item["product_id"]]
+            total += price_info["price"] * item["qty"]
             enriched_items.append({
                 "product_id": item["product_id"],
                 "product_name": price_info["product_name"],

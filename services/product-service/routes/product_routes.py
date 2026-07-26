@@ -21,6 +21,7 @@ from models.product_schemas import (
     CategoryResponse,
     CreateProductRequest,
     ProductPriceResponse,
+    ProductPricesResponse,
     ProductResponse,
     UpdatePriceRequest,
 )
@@ -74,10 +75,31 @@ def update_price(request: UpdatePriceRequest, product_id: int = Path(...)) -> An
     return controller.update_price(product_id, request)
 
 
+@router.get("/internal/products/prices", response_model=ProductPricesResponse,
+            tags=["Служебное API (для других сервисов)"],
+            summary="Цены сразу для списка товаров",
+            description=(
+                "Возвращает цены нескольких товаров **одним запросом**.\n\n"
+                "Появилась, чтобы order-service не делал отдельный вызов на каждую позицию "
+                "заказа — это «проблема N+1» (см. задачу #1).\n\n"
+                "**Пример:** `GET /internal/products/prices?ids=1,3,6`\n\n"
+                "**Ошибки:**\n"
+                "- `NOT_FOUND` (404) — часть товаров не найдена, в `details.product_ids` их список\n"
+                "- `VALIDATION_ERROR` (400) — часть товаров снята с продажи, либо `ids` не список чисел\n\n"
+                "Правило «всё или ничего»: если хотя бы один товар недоступен, ответ — ошибка. "
+                "Иначе заказ собрался бы без части позиций."
+            ))
+def get_prices_for_order(
+    ids: str = Query(..., description="Идентификаторы товаров через запятую", examples=["1,3,6"]),
+) -> Any:
+    return controller.get_prices_for_order(ids)
+
+
 @router.get("/internal/products/{product_id}/price", response_model=ProductPriceResponse,
             tags=["Служебное API (для других сервисов)"],
-            summary="Цена и название товара для сборки заказа",
-            description="Вызывается order-service при создании заказа. "
-                        "Цена вычисляется функцией БД `product_svc.fn_product_price`.")
+            summary="Цена и название одного товара",
+            description="Одиночная версия. Оставлена для обратной совместимости — "
+                        "её удаление было бы ломающим изменением контракта. "
+                        "Для сборки заказа используйте `GET /internal/products/prices`.")
 def get_price_for_order(product_id: int) -> Any:
     return controller.get_price_for_order(product_id)

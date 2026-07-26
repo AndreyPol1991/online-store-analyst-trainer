@@ -154,3 +154,43 @@ class CatalogService:
             "price": float(price),
             "is_active": info["is_active"],
         }
+
+    def get_prices_for_order_bulk(self, product_ids: list[int]) -> list[dict[str, Any]]:
+        """
+        Цены сразу для списка товаров — одним запросом.
+
+        Зачем это появилось: раньше order-service запрашивал цену отдельным
+        HTTP-вызовом на каждую позицию заказа. Заказ из десяти позиций —
+        десять вызовов по сети. Это называется «проблема N+1».
+
+        Правило проверки то же, что и для одиночной ручки: если хотя бы один
+        товар не найден или снят с продажи, заказ собрать нельзя — возвращаем
+        ошибку с указанием проблемных товаров, а не молча пропускаем их.
+        Иначе покупатель получил бы заказ без части позиций.
+        """
+        if not product_ids:
+            raise ValidationError("Список товаров пуст", {"field": "ids"})
+
+        unique_ids = sorted(set(product_ids))
+        rows = self.repository.get_short_info_many(unique_ids)
+        found = {row["product_id"]: row for row in rows}
+
+        missing = [pid for pid in unique_ids if pid not in found]
+        if missing:
+            raise NotFoundError("Часть товаров не найдена", {"product_ids": missing})
+
+        inactive = [pid for pid, row in found.items() if not row["is_active"]]
+        if inactive:
+            raise ValidationError("Часть товаров недоступна для заказа", {"product_ids": inactive})
+
+        log.info("Отдали цены списком: %s позиций одним запросом", len(unique_ids))
+
+        return [
+            {
+                "product_id": row["product_id"],
+                "product_name": row["product_name"],
+                "price": float(row["price"]),
+                "is_active": row["is_active"],
+            }
+            for row in rows
+        ]
