@@ -265,6 +265,17 @@ const MockBackend = (function () {
   }
 
   function consumeReservation(orderId) {
+    // Защита от оплаты протухшего резерва (задача #3).
+    // Раньше при отсутствии активных резервов функция просто ничего не делала,
+    // и заказ становился PAID с несписанным товаром.
+    const active = state.reservations.filter((r) => r.order_id === orderId && r.status === 'ACTIVE');
+    if (!active.length) {
+      fail(422, 'BUSINESS_RULE_VIOLATED',
+           'Резерв по заказу не найден или уже снят — списывать нечего',
+           { order_id: orderId,
+             database_message: `По заказу ${orderId} нет активных резервов: списывать нечего` });
+    }
+
     state.reservations.filter((r) => r.order_id === orderId && r.status === 'ACTIVE').forEach((r) => {
       const row = state.stock[r.product_id];
       row.on_hand -= r.qty;
@@ -523,6 +534,16 @@ const MockBackend = (function () {
         state.stock[id] = { on_hand: body.on_hand_qty ?? 1, reserved: 0 };
         return { product_id: id, on_hand_qty: state.stock[id].on_hand, reserved_qty: 0,
                  message: 'Остаток возвращён в исходное состояние' };
+      }
+
+      // Имитация срабатывания джобы склада: резерв снят, заказ ещё RESERVED
+      if (method === 'POST' && path === '/learning/expire-reservations') {
+        const orderId = Number(body.order_id);
+        const count = state.reservations.filter(
+          (r) => r.order_id === orderId && r.status === 'ACTIVE').length;
+        releaseReservation(orderId, 'EXPIRED');
+        return { order_id: orderId, expired_reservations: count,
+                 message: 'Резервы сняты. Заказ остался в статусе RESERVED — попробуйте его оплатить' };
       }
 
       if (method === 'POST' && path === '/learning/naive-reserve') {

@@ -87,8 +87,29 @@ CREATE OR REPLACE PROCEDURE inventory_svc.sp_consume_reservation(p_order_id bigi
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    r record;
+    r         record;
+    v_active  integer;
 BEGIN
+    -- ЗАЩИТА ОТ ОПЛАТЫ ПРОТУХШЕГО РЕЗЕРВА (задача #3).
+    --
+    -- Раньше этой проверки не было: если активных резервов не осталось,
+    -- цикл ниже просто ничего не делал, процедура завершалась успешно,
+    -- и заказ переводился в PAID — с НЕСПИСАННЫМ товаром.
+    --
+    -- Поймать это можно было в окне между двумя фоновыми задачами:
+    -- склад уже снял протухший резерв, а заказы ещё не успели отменить заказ.
+    --
+    -- Проверка стоит именно здесь, а не в order-service: тогда её нельзя
+    -- обойти ни из другого сервиса, ни скриптом, ни руками.
+    SELECT count(*) INTO v_active
+    FROM inventory_svc.stock_reservations
+    WHERE order_id = p_order_id AND status = 'ACTIVE';
+
+    IF v_active = 0 THEN
+        RAISE EXCEPTION 'По заказу % нет активных резервов: списывать нечего', p_order_id
+            USING ERRCODE = 'P0001';
+    END IF;
+
     FOR r IN
         SELECT * FROM inventory_svc.stock_reservations
         WHERE order_id = p_order_id AND status = 'ACTIVE'
@@ -111,7 +132,7 @@ END;
 $$;
 
 COMMENT ON PROCEDURE inventory_svc.sp_consume_reservation(bigint) IS
-    'Списывает зарезервированный товар со склада после оплаты заказа';
+    'Списывает зарезервированный товар после оплаты заказа. Ошибка P0001 — по заказу нет активных резервов';
 
 
 -- -----------------------------------------------------------------------------
