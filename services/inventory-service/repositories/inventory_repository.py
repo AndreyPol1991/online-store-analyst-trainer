@@ -101,11 +101,20 @@ class InventoryRepository:
             self._translate_db_error(exc, product_id)
 
     def consume(self, order_id: int) -> None:
-        """Списать зарезервированный товар после оплаты."""
+        """
+        Списать зарезервированный товар после оплаты.
+
+        Процедура откажет с P0001, если активных резервов по заказу нет —
+        например, если резерв успела снять фоновая задача. Оплатить заказ
+        без резерва нельзя (задача #3).
+        """
         try:
             db.call_procedure("inventory_svc.sp_consume_reservation", order_id)
         except psycopg.Error as exc:
-            self._translate_db_error(exc, None)
+            self._translate_db_error(
+                exc, None,
+                business_message="Резерв по заказу не найден или уже снят — списывать нечего",
+            )
 
     def release(self, order_id: int, reason: str) -> None:
         """Снять резерв."""
@@ -146,7 +155,11 @@ class InventoryRepository:
     # ---- Перевод ошибок БД в ошибки приложения ------------------------------
 
     @staticmethod
-    def _translate_db_error(exc: psycopg.Error, product_id: int | None) -> None:
+    def _translate_db_error(
+        exc: psycopg.Error,
+        product_id: int | None,
+        business_message: str = "Недостаточно товара на складе",
+    ) -> None:
         """
         ВАЖНЫЙ УЧЕБНЫЙ МОМЕНТ.
 
@@ -154,8 +167,12 @@ class InventoryRepository:
         про устройство базы. Поэтому SQLSTATE переводится в осмысленную
         бизнес-ошибку с понятным кодом и сообщением.
 
-        P0001 -> 422 BUSINESS_RULE_VIOLATED (не хватило товара)
+        P0001 -> 422 BUSINESS_RULE_VIOLATED (нарушено бизнес-правило)
         P0002 -> 404 NOT_FOUND              (товара нет на складе)
+
+        Текст сообщения зависит от операции: при резервировании это «не хватает
+        товара», при списании — «резерв не найден». Код ошибки при этом один,
+        потому что для клиента это одна категория: операцию выполнить нельзя.
         """
         message = str(exc).strip().splitlines()[0]
         log.warning("Ошибка процедуры БД [%s]: %s", exc.sqlstate, message)
@@ -165,7 +182,7 @@ class InventoryRepository:
 
         if exc.sqlstate == ERRCODE_BUSINESS_RULE:
             raise BusinessRuleError(
-                "Недостаточно товара на складе",
+                business_message,
                 {"product_id": product_id, "database_message": message},
             )
 
