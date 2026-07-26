@@ -441,6 +441,25 @@ const MockBackend = (function () {
         return rows;
       }
 
+      // Цены списком — одним запросом вместо запроса на каждую позицию (задача #1)
+      if (method === 'GET' && path === '/internal/products/prices') {
+        const ids = String(query.ids || '').split(',').map((v) => Number(v.trim())).filter(Boolean);
+        if (!ids.length) fail(400, 'VALIDATION_ERROR', 'Список товаров пуст', { field: 'ids' });
+
+        const unique = [...new Set(ids)].sort((a, b) => a - b);
+        const rows = unique.map((id) => findProduct(id));
+
+        const missing = unique.filter((id, i) => !rows[i]);
+        if (missing.length) fail(404, 'NOT_FOUND', 'Часть товаров не найдена', { product_ids: missing });
+
+        const inactive = rows.filter((p) => !p.is_active).map((p) => p.id);
+        if (inactive.length)
+          fail(400, 'VALIDATION_ERROR', 'Часть товаров недоступна для заказа', { product_ids: inactive });
+
+        return { items: rows.map((p) => ({ product_id: p.id, product_name: p.name,
+                                           price: p.price, is_active: p.is_active })) };
+      }
+
       if ((m = path.match(/^\/internal\/products\/(\d+)\/price$/)) && method === 'GET') {
         const product = findProduct(m[1]);
         if (!product) fail(404, 'NOT_FOUND', 'Товар не найден', { product_id: Number(m[1]) });
@@ -710,18 +729,23 @@ const MockBackend = (function () {
            { user_id: user.id, status: user.status });
     }
 
-    // Шаг 3. Цены — по вызову на каждую позицию (та самая «проблема N+1»)
+    // Шаг 3. Цены — ОДИН вызов на весь заказ, а не по вызову на позицию.
+    // Раньше здесь был цикл: заказ из десяти позиций порождал десять запросов
+    // («проблема N+1»). Исправлено в задаче #1.
     requireAlive('product-service');
+    const idsParam = items.map((i) => i.product_id).join(',');
+    const missing = items.filter((i) => !findProduct(i.product_id)).map((i) => i.product_id);
+    traceCall(requestId, 'order-service', 'product-service', 'GET',
+              `/internal/products/prices?ids=${idsParam}`, missing.length ? 404 : 200);
+    if (missing.length) {
+      fail(404, 'NOT_FOUND', 'Часть товаров не найдена',
+           { product_ids: missing, upstream_service: 'product-service' });
+    }
+
     const enriched = [];
     let total = 0;
     for (const item of items) {
       const product = findProduct(item.product_id);
-      traceCall(requestId, 'order-service', 'product-service', 'GET',
-                `/internal/products/${item.product_id}/price`, product ? 200 : 404);
-      if (!product) {
-        fail(404, 'NOT_FOUND', 'Товар не найден',
-             { product_id: item.product_id, upstream_service: 'product-service' });
-      }
       total += product.price * item.qty;
       enriched.push({ product_id: product.id, product_name: product.name,
                       unit_price: product.price, qty: item.qty });
