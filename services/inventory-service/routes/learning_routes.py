@@ -38,6 +38,10 @@ class ResetStockRequest(BaseModel):
     on_hand_qty: int = Field(1, ge=0, le=1000, description="Сколько штук положить на склад")
 
 
+class ExpireReservationsRequest(BaseModel):
+    order_id: int = Field(..., description="Заказ, резервы которого нужно состарить")
+
+
 class NaiveReserveRequest(BaseModel):
     product_id: int = Field(6, description="Товар")
     qty: int = Field(1, gt=0, description="Сколько резервируем")
@@ -75,6 +79,42 @@ def reset_stock(request: ResetStockRequest) -> dict:
         "on_hand_qty": request.on_hand_qty,
         "reserved_qty": 0,
         "message": "Остаток возвращён в исходное состояние",
+    }
+
+
+@router.post(
+    "/expire-reservations",
+    summary="Состарить резервы заказа — имитация срабатывания фоновой задачи",
+    description=(
+        "Переводит активные резервы заказа в статус `EXPIRED` и возвращает товар "
+        "в свободный остаток — то же самое, что делает джоба `reservation_expiry_job`, "
+        "когда истекает срок резерва.\n\n"
+        "Нужна, чтобы на занятии воспроизвести окно между двумя фоновыми задачами "
+        "за секунду, а не ждать 15 минут (задача #3).\n\n"
+        "После вызова заказ остаётся в статусе `RESERVED`, но резерва под него уже нет — "
+        "попробуйте его оплатить."
+    ),
+)
+def expire_reservations(request: ExpireReservationsRequest) -> dict:
+    """
+    Имитируем срабатывание джобы склада: резерв снят, а заказ ещё не отменён.
+
+    Это ровно то состояние, в котором раньше можно было оплатить заказ
+    и получить PAID с несписанным товаром.
+    """
+    before = db.fetch_one(
+        "SELECT count(*) AS n FROM inventory_svc.stock_reservations "
+        "WHERE order_id = %s AND status = 'ACTIVE'",
+        (request.order_id,),
+    )
+    db.call_procedure("inventory_svc.sp_release_reservation", request.order_id, "EXPIRED")
+
+    log.warning("Учебная имитация: резервы заказа %s состарены (%s шт.)",
+                request.order_id, before["n"] if before else 0)
+    return {
+        "order_id": request.order_id,
+        "expired_reservations": before["n"] if before else 0,
+        "message": "Резервы сняты. Заказ остался в статусе RESERVED — попробуйте его оплатить",
     }
 
 

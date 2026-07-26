@@ -12,6 +12,7 @@
  * ========================================================================== */
 
 const DOCS_BASE = '../docs/';
+const REPO_URL = 'https://github.com/AndreyPol1991/online-store-analyst-trainer';
 
 const LESSONS = [
   { id: 'why',        icon: '❓', title: 'Зачем это нужно',              doc: '12-zachem-eto-nuzhno.md' },
@@ -165,6 +166,18 @@ function renderWhyCard(item) {
             <b>Что с этим делать аналитику.</b><br>${esc(item.ask)}
           </div>
 
+          ${item.issue || item.pr ? `
+            <div class="why-block">
+              <div class="why-label">В репозитории</div>
+              <div class="controls">
+                ${item.issue ? `<a class="btn small" target="_blank" rel="noopener"
+                   href="${REPO_URL}/issues/${item.issue}">Задача #${item.issue}</a>` : ''}
+                ${item.pr ? `<a class="btn small" target="_blank" rel="noopener"
+                   href="${REPO_URL}/pull/${item.pr}">Pull Request #${item.pr} — как это чинят</a>`
+                  : '<span class="muted" style="font-size:12.5px">исправления нет — это задание для самостоятельной работы</span>'}
+              </div>
+            </div>` : ''}
+
           ${item.demo ? renderDemoBlock(item, index) : ''}
         </div>` : ''}
     </div>`;
@@ -198,14 +211,29 @@ function fillPlaceholders(text) {
 function remember(data) {
   if (data && typeof data === 'object') {
     if (data.id && data.status && data.total_amount !== undefined) demoMemory.last_order = data.id;
-    if (Array.isArray(data) && data.length && data[0].id) demoMemory.last_order = data[0].id;
+    if (Array.isArray(data) && data.length && data[0] && data[0].id) demoMemory.last_order = data[0].id;
   }
+  if (lastRequestId) demoMemory.last_request = lastRequestId;
+}
+
+/** Запомнить идентификатор запроса до того, как его перезапишет следующий шаг. */
+function rememberRequestId() {
   if (lastRequestId) demoMemory.last_request = lastRequestId;
 }
 
 async function callStep(service, method, path, body) {
   const options = { method };
-  if (body) options.body = JSON.stringify(body);
+  if (body) {
+    // Подстановка вида {last_order} работает и в адресе, и в теле запроса —
+    // так шаг опыта может сослаться на результат предыдущего шага.
+    const filled = JSON.parse(fillPlaceholders(JSON.stringify(body)));
+    for (const key of Object.keys(filled)) {
+      if (typeof filled[key] === 'string' && /^\d+$/.test(filled[key])) {
+        filled[key] = Number(filled[key]);
+      }
+    }
+    options.body = JSON.stringify(filled);
+  }
   try {
     const data = await api(service, fillPlaceholders(path), options);
     remember(data);

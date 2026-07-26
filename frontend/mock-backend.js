@@ -525,6 +525,18 @@ const MockBackend = (function () {
                  message: 'Остаток возвращён в исходное состояние' };
       }
 
+      // Имитация срабатывания джобы склада: резерв снят, а заказ ещё RESERVED.
+      // Нужна, чтобы воспроизвести окно между двумя фоновыми задачами за секунду,
+      // а не ждать 15 минут (см. задачу #3).
+      if (method === 'POST' && path === '/learning/expire-reservations') {
+        const orderId = Number(body.order_id);
+        const count = state.reservations.filter(
+          (r) => r.order_id === orderId && r.status === 'ACTIVE').length;
+        releaseReservation(orderId, 'EXPIRED');
+        return { order_id: orderId, expired_reservations: count,
+                 message: 'Резервы сняты. Заказ остался в статусе RESERVED — попробуйте его оплатить' };
+      }
+
       if (method === 'POST' && path === '/learning/naive-reserve') {
         const id = body.product_id || 6;
         const row = state.stock[id];
