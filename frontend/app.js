@@ -15,11 +15,44 @@
  * Режим определяется автоматически при старте.
  * ========================================================================== */
 
+/* КАК ВИТРИНА НАХОДИТ СЕРВИСЫ
+ * ---------------------------------------------------------------------------
+ * Есть два способа запустить стенд, и витрина понимает оба.
+ *
+ * 1. ПО ПОРТАМ (обычный запуск, scripts/run_all.py).
+ *    Адреса строятся от адреса самой страницы:
+ *      открыли http://localhost:8080     -> сервисы на http://localhost:800X
+ *      открыли http://192.168.1.5:8080   -> сервисы на http://192.168.1.5:800X
+ *    Раньше здесь был жёстко прописан localhost, и стенд видел только тот
+ *    компьютер, на котором запущен. Теперь его видит вся группа.
+ *
+ * 2. ЧЕРЕЗ ШЛЮЗ (scripts/gateway.py) — всё под одним адресом:
+ *      https://что-то.trycloudflare.com/svc/product/api/products
+ *    Так стенд показывают ученикам через интернет: наружу отдаётся один порт.
+ *    Шлюз сам дописывает в index.html метку window.STAND_API_MODE.
+ *
+ * В обоих случаях в DevTools видно, что фронтенд ходит в РАЗНЫЕ сервисы:
+ * в первом случае они различаются портом, во втором — префиксом пути.
+ *
+ * Можно указать чужой стенд вручную: ?api=192.168.1.5
+ */
+const API_OVERRIDE = new URLSearchParams(location.search).get('api');
+const VIA_GATEWAY = window.STAND_API_MODE === 'gateway' && !API_OVERRIDE;
+
+const SERVICE_PORT = { user: 8001, product: 8002, inventory: 8003, order: 8004 };
+
+function serviceBase(key) {
+  if (VIA_GATEWAY) return location.origin + '/svc/' + key;
+  const host = API_OVERRIDE || location.hostname || 'localhost';
+  const protocol = location.protocol === 'https:' ? 'https:' : 'http:';
+  return protocol + '//' + host + ':' + SERVICE_PORT[key];
+}
+
 const SERVICES = {
-  user: 'http://localhost:8001',
-  product: 'http://localhost:8002',
-  inventory: 'http://localhost:8003',
-  order: 'http://localhost:8004',
+  user: serviceBase('user'),
+  product: serviceBase('product'),
+  inventory: serviceBase('inventory'),
+  order: serviceBase('order'),
 };
 
 const SERVICE_INFO = [
@@ -790,9 +823,8 @@ el('demo-help-link').addEventListener('click', (event) => {
  * в демо-режим и честно сообщаем об этом пользователю.
  * ------------------------------------------------------------------------ */
 async function detectBackend() {
-  const isLocal = ['localhost', '127.0.0.1', ''].includes(location.hostname);
-  if (!isLocal) return 'demo';   // страница открыта на хостинге — сервисов там нет
-
+  // Просто спрашиваем сервис заказов, жив ли он. Если ответа нет за 1.5 секунды
+  // (например, страница открыта на GitHub Pages, где сервисов нет) — демо-режим.
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1500);
