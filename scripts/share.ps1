@@ -92,7 +92,17 @@ function Show-Link {
     Write-Host "  Доступ закроется, когда вы нажмёте Ctrl+C в этом окне." -ForegroundColor Yellow
     Write-Host ("=" * 78) -ForegroundColor Green
     Write-Host ""
-    Set-Clipboard -Value $Url -ErrorAction SilentlyContinue
+
+    # Буфер обмена - приятная мелочь, но он бывает занят другой программой,
+    # и тогда Set-Clipboard бросает внешнее исключение. При $ErrorActionPreference
+    # = "Stop" оно валит весь скрипт, а -ErrorAction его не перехватывает -
+    # поэтому именно try/catch. Из-за этого однажды закрылся доступ для группы.
+    try {
+        Set-Clipboard -Value $Url
+        Write-Host "Ссылка скопирована в буфер обмена. Ctrl+C - остановить." -ForegroundColor Cyan
+    } catch {
+        Write-Host "Скопируйте ссылку вручную (буфер обмена занят). Ctrl+C - остановить." -ForegroundColor Cyan
+    }
 }
 
 # --- 1. Живы ли сервисы --------------------------------------------------
@@ -150,7 +160,6 @@ if (-not $tunnel) {
 }
 
 Show-Link -Url $tunnel.Url
-Write-Host "Ссылка скопирована в буфер обмена. Ctrl+C - остановить." -ForegroundColor Cyan
 
 # --- 4. Присмотр за туннелем ---------------------------------------------
 # Временный туннель Cloudflare живёт не вечно: после разрыва связи или сна
@@ -200,6 +209,13 @@ try {
         Write-Host "АДРЕС ИЗМЕНИЛСЯ - раздайте ученикам новую ссылку:" -ForegroundColor Yellow
         Show-Link -Url $tunnel.Url
     }
+} catch [System.Management.Automation.RuntimeException] {
+    # Любая неожиданная ошибка внутри присмотра не должна закрывать доступ
+    # молча: пишем, что случилось, но туннель при этом уже не спасти -
+    # выходим по-человечески, а не с непонятным стектрейсом на пол-экрана.
+    Write-Host ""
+    Write-Host "Сбой в присмотре за туннелем: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Запустите скрипт заново - стенд при этом продолжает работать." -ForegroundColor Yellow
 } finally {
     Write-Host "Закрываем доступ..." -ForegroundColor Cyan
     try { if ($tunnel -and -not $tunnel.Process.HasExited) { Stop-Process -Id $tunnel.Process.Id -Force } } catch {}
