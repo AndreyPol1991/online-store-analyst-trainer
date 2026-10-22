@@ -12,6 +12,8 @@
  *   «живой»  — есть запущенные сервисы, запросы уходят по сети (обычный запуск);
  *   «демо»   — сервисов нет (например, страница открыта на GitHub Pages),
  *              их поведение эмулирует mock-backend.js прямо в браузере.
+ *              Запросы при этом идут через Service Worker (sw.js) на адреса
+ *              ./__api/<сервис>/<путь> — и тоже видны в DevTools → Network.
  * Режим определяется автоматически при старте.
  * ========================================================================== */
 
@@ -43,6 +45,7 @@ const CATEGORY_ICON = { electronics: '🎧', home: '🏠', sport: '🏋️' };
 let BACKEND_MODE = 'live';   // 'live' или 'demo'
 let cart = [];               // корзина живёт только в памяти браузера
 let lastRequestId = null;    // идентификатор последнего запроса — для трассировки
+let DEMO_SW = false;         // в демо-режиме запросы идут через sw.js и видны в Network
 let catalogCache = [];       // последняя загруженная витрина
 
 const el = (id) => document.getElementById(id);
@@ -60,7 +63,10 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g,
  * связывает воедино записи в логах всех четырёх сервисов.
  * ------------------------------------------------------------------------ */
 async function api(service, path, options = {}) {
-  if (BACKEND_MODE === 'demo') {
+  // Демо-режим с Service Worker (sw.js): идём настоящим fetch на ./__api/<сервис>/<путь>,
+  // ответ собирает эмуляция — зато запрос виден в DevTools → Network, как с живым бэкендом.
+  const url = BACKEND_MODE === 'demo' && DEMO_SW ? `__api/${service}${path}` : SERVICES[service] + path;
+  if (BACKEND_MODE === 'demo' && !DEMO_SW) {
     const body = options.body ? JSON.parse(options.body) : null;
     const result = await MockBackend.request(service, options.method || 'GET', path, body);
     lastRequestId = result.requestId;
@@ -73,7 +79,7 @@ async function api(service, path, options = {}) {
     return result.data;
   }
 
-  const response = await fetch(SERVICES[service] + path, {
+  const response = await fetch(url, {
     ...options,
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
   });
@@ -804,9 +810,45 @@ async function detectBackend() {
   }
 }
 
+/* --------------------------------------------------------------------------
+ * ДЕМО-РЕЖИМ ЧЕРЕЗ SERVICE WORKER
+ *
+ * sw.js перехватывает запросы на ./__api/... и пересылает их сюда, эмуляции
+ * mock-backend.js; ответ уходит обратно и становится обычным HTTP-ответом.
+ * Если Service Worker недоступен (старый браузер, file://), эмуляция
+ * вызывается напрямую — всё работает, только в Network запросов не видно.
+ * ------------------------------------------------------------------------ */
+async function enableDemoServiceWorker() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return false;
+  navigator.serviceWorker.addEventListener('message', async (event) => {
+    const msg = event.data;
+    if (!msg || msg.type !== 'mock-request' || !event.ports[0]) return;
+    const body = msg.body ? JSON.parse(msg.body) : null;
+    const result = await MockBackend.request(msg.service, msg.method, msg.path, body);
+    event.ports[0].postMessage({ status: result.status, data: result.data, requestId: result.requestId });
+  });
+  try {
+    await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    // при первом открытии страница ещё не под управлением воркера — ждём clients.claim()
+    if (!navigator.serviceWorker.controller) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 3000);
+        navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+    }
+    return Boolean(navigator.serviceWorker.controller);
+  } catch {
+    return false;
+  }
+}
+
 (async function start() {
   BACKEND_MODE = await detectBackend();
-  if (BACKEND_MODE === 'demo') el('demo-banner').hidden = false;
+  if (BACKEND_MODE === 'demo') {
+    el('demo-banner').hidden = false;
+    DEMO_SW = await enableDemoServiceWorker();
+  }
 
   renderArchitecture();
   renderCart();
